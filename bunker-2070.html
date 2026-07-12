@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>BUNKER-07 | Controle de Imigração 2070</title>
+<style>
+/* ==========================================================================
+   BUNKER-07 :: RESET & BASE
+   ========================================================================== */
+*{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;}
+html,body{
+  width:100%;height:100%;background:#05070a;overflow:hidden;
+  font-family:'Courier New',Consolas,monospace;
+  color:#cfe8e6;
+  touch-action:none;
+  overscroll-behavior:none;
+}
+#root{
+  position:relative;width:100vw;height:100dvh;min-height:100%;
+  display:flex;align-items:center;justify-content:center;
+  background:#000;
+}
+#stage{
+  position:relative;width:100%;height:100%;max-width:1600px;max-height:900px;
+  aspect-ratio:16/9;background:#05070a;overflow:hidden;
+  box-shadow:0 0 120px #000 inset;
+}
+@media (max-aspect-ratio: 16/9){
+  #stage{width:100vw;height:calc(100vw*9/16);}
+}
+@media (min-aspect-ratio: 16/9){
+  #stage{height:100dvh;width:calc(100dvh*16/9);}
+}
+/* ---- MODO MOBILE / RETRATO: a cena vira uma faixa superior e os
+   painéis (computador, documentos, ações) passam a ocupar a tela
+   inteira em tela cheia, empilhados, ao invés de percentuais minúsculos ---- */
+@media (max-aspect-ratio: 4/5), (max-width:820px) and (orientation:portrait){
+  #root{align-items:flex-start;}
+  #stage{
+    width:100vw;height:100dvh;max-width:none;max-height:none;aspect-ratio:auto;
+  }
+}
+
+/* outline de texto forte para leitura em qualquer fundo */
+.txt-outline, button, .tab-btn, .doc-field, .hud, .menu-title, .menu-btn, .ending-title{
+  text-shadow:
+    -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000,
+    0 -2px 0 #000, 0 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000;
+}
+.txt-outline-sm{
+  text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000;
+}
+
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;}
+
+#gameCanvas{
+  position:absolute;top:0;left:0;width:100%;height:100%;z-index:1;
+}
+
+/* scanlines + vignette */
+#overlayFx{
+  position:absolute;inset:0;z-index:50;pointer-events:none;
+  background:
+    repeating-linear-gradient(rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.12) 3px),
+    radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%);
+  mix-blend-mode:multiply;
+}
+#flashFx{
+  position:absolute;inset:0;z-index:60;pointer-events:none;background:transparent;transition:background .08s linear;
+}
+#shakeWrap{position:absolute;inset:0;z-index:5;}
+
+/* ==========================================================================
+   MENUS
+   ========================================================================== */
+.screen{
+  position:absolute;inset:0;z-index:100;display:none;flex-direction:column;
+  align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at center,#0d1420 0%,#05070a 100%);
+  gap:18px;
+}
+.screen.active{display:flex;}
+.menu-title{
+  font-size:clamp(22px,4vw,44px);letter-spacing:6px;color:#7fe8dc;
+  border-bottom:3px solid #7fe8dc;padding-bottom:10px;margin-bottom:6px;
+}
+.menu-sub{color:#5c8b88;letter-spacing:3px;font-size:clamp(10px,1.2vw,14px);margin-bottom:20px;}
+.menu-btn{
+  width:min(340px,70vw);padding:14px 20px;background:#101820;border:2px solid #3fd0c9;
+  color:#cfe8e6;font-family:inherit;font-size:clamp(13px,1.6vw,17px);letter-spacing:3px;
+  cursor:pointer;transition:.15s;text-align:center;
+}
+.menu-btn:hover{background:#3fd0c9;color:#05070a;transform:scale(1.03);}
+.menu-flicker{animation:flick 3.5s infinite;}
+@keyframes flick{0%,92%,100%{opacity:1;}93%{opacity:.4;}94%{opacity:1;}96%{opacity:.5;}97%{opacity:1;}}
+.credits-text{max-width:600px;text-align:center;line-height:1.8;font-size:13px;color:#9fc9c5;}
+.settings-row{width:min(420px,80vw);display:flex;flex-direction:column;gap:4px;color:#9fc9c5;font-size:13px;letter-spacing:2px;}
+.settings-row input[type=range]{width:100%;accent-color:#3fd0c9;}
+.small-note{font-size:11px;color:#4d6a68;letter-spacing:1px;}
+
+/* ending */
+.ending-title{font-size:clamp(20px,3.4vw,36px);letter-spacing:5px;}
+.ending-desc{max-width:640px;text-align:center;font-size:14px;line-height:1.7;color:#b9d8d5;}
+.ending-stats{display:flex;gap:26px;font-size:12px;color:#7fe8dc;letter-spacing:2px;}
+
+/* ==========================================================================
+   HUD
+   ========================================================================== */
+#hudTop{
+  position:absolute;top:0;left:0;right:0;z-index:40;display:flex;justify-content:space-between;
+  padding:6px 10px;pointer-events:none;font-size:10px;letter-spacing:1px;color:#cfe8e6;
+}
+#hudTop .hud-block{display:flex;gap:10px;background:rgba(5,8,12,.45);padding:3px 8px;border:1px solid #223;}
+.trust-bar-wrap{width:70px;height:6px;background:#101820;border:1px solid #223;margin-top:2px;}
+.trust-bar{height:100%;background:linear-gradient(90deg,#d9435c,#e0a13a,#3fd0c9);width:100%;transition:width .4s;}
+
+#messageBanner{
+  position:absolute;top:44px;left:50%;transform:translateX(-50%);z-index:45;
+  background:rgba(10,14,20,.85);border:1px solid #3fd0c9;padding:8px 18px;color:#7fe8dc;
+  font-size:12px;letter-spacing:2px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:70%;text-align:center;
+}
+#messageBanner.show{opacity:1;}
+
+/* ==========================================================================
+   DESK OBJECTS (hotspots)
+   ========================================================================== */
+.hotspot{
+  position:absolute;z-index:30;cursor:pointer;touch-action:manipulation;
+}
+button, .tab-btn, .doc-card, .menu-btn, .stamp-btn, .hotspot, .mobile-nav-btn{
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.hotspot .lbl{
+  position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
+  font-size:9px;color:#7fe8dc;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;letter-spacing:1px;
+}
+.hotspot:hover .lbl{opacity:1;}
+.hotspot:hover{filter:brightness(1.3);}
+
+/* ==========================================================================
+   COMPUTER PANEL
+   ========================================================================== */
+.panel{
+  position:absolute;z-index:80;background:#0b1017;border:3px solid #2a3540;
+  box-shadow:0 0 0 2px #05070a, 0 10px 30px rgba(0,0,0,.7);
+  display:none;flex-direction:column;
+}
+.panel.active{display:flex;}
+.panel-header{
+  display:flex;justify-content:space-between;align-items:center;
+  background:#131c26;border-bottom:2px solid #2a3540;padding:6px 10px;
+  font-size:11px;letter-spacing:2px;color:#7fe8dc;
+}
+.panel-close{cursor:pointer;color:#d9435c;font-weight:bold;padding:0 6px;}
+.panel-close:hover{background:#d9435c;color:#000;}
+
+#computerPanel{left:2%;top:6%;width:46%;height:78%;}
+.comp-screen{
+  flex:1;background:#04140f;position:relative;overflow:hidden;border:2px solid #0a2a20;margin:8px;
+  box-shadow:inset 0 0 40px #000;
+}
+.comp-screen::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(rgba(0,255,200,0.03) 0px,rgba(0,255,200,0.03) 1px,transparent 2px,transparent 3px);
+}
+.comp-tabs{display:flex;flex-wrap:wrap;gap:3px;padding:6px 8px 0 8px;}
+.tab-btn{
+  background:#131c26;border:1px solid #2a3540;color:#6fa9a3;font-size:9px;letter-spacing:1px;
+  padding:6px 7px;cursor:pointer;font-family:inherit;
+}
+.tab-btn.active{background:#3fd0c9;color:#05070a;border-color:#3fd0c9;}
+.tab-btn:hover{filter:brightness(1.2);}
+.comp-content{
+  position:absolute;inset:0;padding:14px;color:#9df0e0;font-size:11px;line-height:1.6;overflow-y:auto;
+}
+.comp-content h3{color:#3fd0c9;font-size:12px;letter-spacing:2px;margin-bottom:8px;border-bottom:1px solid #164;padding-bottom:4px;}
+.field-row{display:flex;justify-content:space-between;border-bottom:1px dashed #164;padding:3px 0;font-size:11px;}
+.field-key{color:#5c8b88;}
+.field-val{color:#d8fff5;text-align:right;}
+.alert-box{background:#2a0a10;border:1px solid #d9435c;padding:8px;margin-top:8px;color:#ff9fae;font-size:10px;letter-spacing:1px;}
+.scan-btn{margin-top:10px;background:#0a2a20;border:1px solid #3fd0c9;color:#3fd0c9;padding:6px 10px;cursor:pointer;font-size:10px;letter-spacing:1px;font-family:inherit;}
+.scan-btn:hover{background:#3fd0c9;color:#05070a;}
+.fingerprint-visual{width:60px;height:60px;margin:10px auto;background:#04140f;border:1px solid #164;position:relative;}
+.glitch-text{color:#d9435c;animation:glitchTxt .15s infinite;}
+@keyframes glitchTxt{0%{transform:translate(0);}50%{transform:translate(1px,-1px);}100%{transform:translate(-1px,1px);}}
+
+/* ==========================================================================
+   DOCUMENT VIEWER
+   ========================================================================== */
+#docTray{
+  position:absolute;right:2%;top:6%;width:22%;height:78%;
+  background:#0b1017;border:3px solid #2a3540;z-index:80;display:flex;flex-direction:column;padding:8px;gap:6px;overflow-y:auto;
+}
+#docTray h4{color:#7fe8dc;font-size:11px;letter-spacing:2px;margin-bottom:4px;}
+.doc-card{
+  background:#141c26;border:1px solid #33424e;padding:8px;cursor:pointer;font-size:10px;color:#b9d8d5;letter-spacing:1px;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.doc-card:hover{border-color:#3fd0c9;}
+.doc-card.stamped-ok{border-color:#3fd0c9;}
+.doc-card.stamped-bad{border-color:#d9435c;}
+
+#docViewer{
+  position:absolute;left:26%;top:6%;width:46%;height:78%;
+  background:#12181f;border:3px solid #2a3540;z-index:85;display:none;flex-direction:column;padding:0;
+}
+#docViewer.active{display:flex;}
+.doc-paper{
+  margin:14px;flex:1;background:#e9e2c9;color:#2a2410;padding:16px;position:relative;
+  box-shadow:0 6px 18px rgba(0,0,0,.6);overflow-y:auto;font-family:'Courier New',monospace;
+}
+.doc-paper h3{font-size:13px;letter-spacing:2px;border-bottom:2px solid #2a2410;padding-bottom:6px;margin-bottom:10px;text-shadow:none;}
+.doc-field{color:#2a2410;text-shadow:none;font-size:12px;display:flex;justify-content:space-between;border-bottom:1px dotted #7a7050;padding:4px 0;}
+.doc-photo{
+  width:70px;height:84px;float:right;margin-left:10px;background:#3a3a3a;border:2px solid #2a2410;
+}
+.stamp-mark{
+  position:absolute;font-size:28px;font-weight:bold;letter-spacing:2px;padding:6px 10px;border:4px double;
+  transform:rotate(-14deg);opacity:0;pointer-events:none;text-shadow:none;
+}
+.stamp-mark.show{opacity:.85;animation:stampIn .25s ease-out;}
+.stamp-mark.ok{color:#1a6b3a;border-color:#1a6b3a;}
+.stamp-mark.bad{color:#8a1a1a;border-color:#8a1a1a;}
+@keyframes stampIn{from{transform:rotate(-14deg) scale(2.4);opacity:0;}to{transform:rotate(-14deg) scale(1);opacity:.85;}}
+
+/* ==========================================================================
+   ACTION BAR / STAMPS / SEND
+   ========================================================================== */
+#actionBar{
+  position:absolute;left:26%;bottom:2%;width:46%;z-index:90;display:none;gap:8px;justify-content:center;
+}
+#actionBar.playing{display:flex;}
+.stamp-btn{
+  flex:1;max-width:130px;padding:8px 6px;font-family:inherit;font-size:11px;letter-spacing:1px;cursor:pointer;
+  border:2px solid;background:#101820;color:#cfe8e6;transition:.12s;
+}
+.stamp-btn.approve{border-color:#3fd0c9;}
+.stamp-btn.approve:hover{background:#3fd0c9;color:#05070a;}
+.stamp-btn.deny{border-color:#d9435c;}
+.stamp-btn.deny:hover{background:#d9435c;color:#05070a;}
+.stamp-btn:disabled{opacity:.3;cursor:not-allowed;}
+
+/* ==========================================================================
+   DIALOG / MODALS (phone, radio, day summary, warnings)
+   ========================================================================== */
+#modalLayer{position:absolute;inset:0;z-index:200;display:none;align-items:center;justify-content:center;background:rgba(2,4,6,.75);}
+#modalLayer.active{display:flex;}
+.modal-box{
+  background:#0d141c;border:2px solid #3fd0c9;padding:26px;max-width:560px;width:80%;
+  text-align:center;color:#cfe8e6;box-shadow:0 0 40px rgba(63,208,201,.15);
+}
+.modal-box h2{color:#7fe8dc;letter-spacing:3px;margin-bottom:14px;font-size:16px;}
+.modal-box p{font-size:13px;line-height:1.7;margin-bottom:18px;color:#b9d8d5;}
+.modal-box button{margin-top:6px;}
+
+/* drawer & clock small hud */
+#nameplate{
+  position:absolute;left:50%;top:2%;transform:translateX(-50%);z-index:35;
+  background:rgba(5,8,12,.75);border:1px solid #3fd0c9;padding:5px 16px;
+  font-size:12px;letter-spacing:2px;color:#7fe8dc;display:none;white-space:nowrap;
+}
+#nameplate.show{display:block;}
+#nameplate .np-sub{display:block;font-size:9px;color:#6fa9a3;letter-spacing:1px;margin-top:2px;}
+
+/* ---- BARRA MOBILE ---- */
+#mobileNav{
+  position:absolute;left:0;right:0;bottom:0;z-index:95;display:none;
+  background:rgba(6,10,14,.92);border-top:2px solid #2a3540;
+  padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px)) 6px;
+  gap:6px;justify-content:space-between;
+}
+.mobile-nav-btn{
+  flex:1;background:#101820;border:2px solid #3fd0c9;color:#cfe8e6;font-family:inherit;
+  font-size:9px;letter-spacing:1px;padding:8px 2px;cursor:pointer;line-height:1.3;
+}
+.mobile-nav-btn:active{background:#3fd0c9;color:#05070a;}
+
+#clockDisplay{
+  position:absolute;font-family:inherit;font-size:11px;color:#e0a13a;letter-spacing:2px;pointer-events:none;
+}
+
+/* people queue counter */
+#queueHud{position:absolute;bottom:2%;left:2%;z-index:40;font-size:11px;color:#9fc9c5;letter-spacing:2px;background:rgba(5,8,12,.55);padding:6px 10px;border:1px solid #223;}
+
+/* next day button */
+#nextDayBtn{position:absolute;z-index:95;display:none;}
+
+/* ==========================================================================
+   MODO MOBILE (telas estreitas / retrato) — reflow completo dos painéis
+   ========================================================================== */
+@media (max-aspect-ratio: 4/5), (max-width:820px) and (orientation:portrait){
+  #stage{background:radial-gradient(ellipse at 50% 60%, rgba(63,208,201,0.06), transparent 55%), #05070a;}
+  #gameCanvas, #shakeWrap, #overlayFx{ position:absolute; top:0; left:0; width:100%; height:46%; }
+  #shakeWrap canvas{width:100%;height:100%;}
+
+  /* HUD vira uma faixa fina e única, sem cobrir o rosto do cidadão */
+  #hudTop{
+    padding:4px 6px;font-size:8px;gap:4px;flex-wrap:nowrap;
+    background:linear-gradient(180deg,rgba(0,0,0,.65),rgba(0,0,0,0));
+  }
+  #hudTop .hud-block{padding:2px 5px;gap:5px;background:rgba(5,8,12,.5);border:none;flex-direction:row !important;align-items:center;}
+  #hudTop .hud-block > div{display:flex;align-items:center;gap:3px;white-space:nowrap;}
+  .trust-bar-wrap{width:34px;height:5px;margin-top:0;}
+
+  /* placa de nome e aviso ficam logo ABAIXO da cena, sem vão vazio */
+  #nameplate{
+    top:calc(46% + 6px) !important; bottom:auto !important;
+    left:50%;font-size:11px;padding:5px 12px;max-width:90%;white-space:normal;text-align:center;
+  }
+  #nameplate .np-sub{font-size:8px;}
+  #messageBanner{
+    top:calc(46% + 44px) !important; bottom:auto !important;
+    font-size:10px;max-width:92%;
+  }
+  #queueHud{
+    top:calc(46% + 6px) !important; bottom:auto !important; right:2%;left:auto;
+    font-size:9px;padding:4px 8px;
+  }
+
+  .hotspot{display:none;} /* no mobile usamos a barra inferior, não os pontos minúsculos da mesa */
+
+  #computerPanel, #docTray, #docViewer{
+    position:fixed !important; left:0 !important; right:0 !important; top:46% !important;
+    bottom:64px !important; width:100% !important; height:auto !important;
+    border-width:2px 0 0 0 !important; z-index:150;
+  }
+  #docTray{display:none;flex-direction:column;}
+  #docTray.mobile-show{display:flex;}
+  #docTrayHeader{display:flex !important;}
+  .panel-header{font-size:12px;padding:10px 12px;}
+  .panel-close{font-size:16px;padding:4px 10px;}
+  .comp-tabs{padding:8px 8px 0 8px;}
+  .tab-btn{font-size:10px;padding:9px 8px;}
+  .comp-content{font-size:13px;padding:16px;}
+  .field-row{font-size:13px;padding:6px 0;}
+  .doc-card{font-size:13px;padding:12px;}
+  .doc-paper{margin:10px;font-size:13px;}
+  .doc-field{font-size:14px;padding:6px 0;}
+
+  #actionBar{
+    position:fixed !important; left:0 !important; right:0 !important; width:100% !important;
+    bottom:64px !important; z-index:91; padding:6px; background:rgba(6,10,14,.92);
+  }
+  #actionBar.playing{display:flex;}
+  .stamp-btn{font-size:12px;padding:9px;max-width:150px;}
+
+  #nextDayBtn{
+    left:50% !important; transform:translateX(-50%); bottom:70px !important;
+    width:80%;padding:14px;font-size:13px;z-index:160;
+  }
+
+  #mobileNav{display:flex;}
+
+  .modal-box{width:90%;padding:18px;}
+  .menu-btn{font-size:14px;padding:16px 18px;}
+}
+::-webkit-scrollbar{width:6px;}
+::-webkit-scrollbar-thumb{background:#2a3540;}
+::-webkit-scrollbar-track{background:#0b1017;}
+</style>
+</head>
+<body>
+<div id="root">
+<div id="stage">
+
+  <!-- ============== SCENE CANVAS ============== -->
+  <div id="shakeWrap">
+    <canvas id="gameCanvas" width="320" height="180"></canvas>
+  </div>
+  <div id="overlayFx"></div>
+  <div id="flashFx"></div>
+
+  <!-- ============== HUD ============== -->
+  <div id="hudTop">
+    <div class="hud-block txt-outline">
+      <div>DIA <span id="hudDay">1</span></div>
+      <div>FILA <span id="hudQueue">0</span></div>
+    </div>
+    <div class="hud-block txt-outline" style="flex-direction:column;">
+      <div>CONFIANÇA DO GOVERNO
+        <div class="trust-bar-wrap"><div class="trust-bar" id="trustBar"></div></div>
+      </div>
+    </div>
+    <div class="hud-block txt-outline">
+      <div>ADVERTÊNCIAS <span id="hudWarnings">0</span>/3</div>
+      <div>RECORDE: DIA <span id="hudRecord">1</span></div>
+    </div>
+  </div>
+  <div id="messageBanner" class="txt-outline-sm"></div>
+  <div id="queueHud" class="txt-outline-sm"></div>
+  <div id="nameplate" class="txt-outline-sm">
+    <span id="nameplateText">NOME</span>
+    <span class="np-sub">nome declarado pelo cidadão na janela</span>
+  </div>
+
+  <!-- ============== HOTSPOTS ============== -->
+  <div class="hotspot" id="hsComputer" style="left:3%;top:8%;width:20%;height:22%;">
+    <div class="lbl txt-outline-sm">COMPUTADOR</div>
+  </div>
+  <div class="hotspot" id="hsScanner" style="left:38%;top:66%;width:9%;height:12%;">
+    <div class="lbl txt-outline-sm">SCANNER</div>
+  </div>
+  <div class="hotspot" id="hsPhone" style="left:80%;top:12%;width:8%;height:10%;">
+    <div class="lbl txt-outline-sm">TELEFONE</div>
+  </div>
+  <div class="hotspot" id="hsRadio" style="left:88%;top:26%;width:8%;height:10%;">
+    <div class="lbl txt-outline-sm">RÁDIO</div>
+  </div>
+  <div class="hotspot" id="hsDrawer" style="left:3%;top:78%;width:14%;height:14%;">
+    <div class="lbl txt-outline-sm">GAVETA</div>
+  </div>
+  <div class="hotspot" id="hsDocBox" style="left:60%;top:70%;width:12%;height:12%;">
+    <div class="lbl txt-outline-sm">DOCUMENTOS</div>
+  </div>
+
+  <!-- ============== COMPUTER PANEL ============== -->
+  <div class="panel" id="computerPanel">
+    <div class="panel-header txt-outline-sm">
+      <span>TERMINAL BUNKER-07 // CADASTRO CIVIL</span>
+      <span class="panel-close" id="closeComputer">X</span>
+    </div>
+    <div class="comp-tabs">
+      <button class="tab-btn" data-tab="cadastro">CADASTRO</button>
+      <button class="tab-btn" data-tab="historico">HISTÓRICO</button>
+      <button class="tab-btn" data-tab="foto">FOTO OFICIAL</button>
+      <button class="tab-btn" data-tab="digital">DIGITAL</button>
+      <button class="tab-btn" data-tab="profissao">PROFISSÃO</button>
+      <button class="tab-btn" data-tab="familia">FAMÍLIA</button>
+      <button class="tab-btn" data-tab="permissao">PERMISSÃO</button>
+      <button class="tab-btn" data-tab="alertas">ALERTAS</button>
+    </div>
+    <div class="comp-screen">
+      <div class="comp-content" id="compContent"></div>
+    </div>
+  </div>
+
+  <!-- ============== DOCUMENT TRAY ============== -->
+  <div id="docTray">
+    <div class="panel-header txt-outline-sm" id="docTrayHeader" style="display:none;">
+      <span>CAIXA DE DOCUMENTOS</span>
+      <span class="panel-close" id="closeDocTray">X</span>
+    </div>
+    <h4 class="txt-outline-sm">CAIXA DE DOCUMENTOS</h4>
+    <div id="docList"></div>
+  </div>
+
+  <!-- ============== DOCUMENT VIEWER ============== -->
+  <div id="docViewer">
+    <div class="panel-header txt-outline-sm">
+      <span id="docViewerTitle">DOCUMENTO</span>
+      <span class="panel-close" id="closeDocViewer">X</span>
+    </div>
+    <div class="doc-paper" id="docPaper">
+      <div class="stamp-mark" id="stampMark">APROVADO</div>
+    </div>
+  </div>
+
+  <!-- ============== ACTION BAR ============== -->
+  <div id="actionBar">
+    <button class="stamp-btn approve" id="btnApprove">✔ APROVADO</button>
+    <button class="stamp-btn deny" id="btnDeny">✘ NEGADO</button>
+  </div>
+
+  <button class="menu-btn" id="nextDayBtn">PRÓXIMO CIDADÃO ▶</button>
+
+  <!-- ============== BARRA MOBILE ============== -->
+  <div id="mobileNav">
+    <button class="mobile-nav-btn" id="mnComputer">🖥<br>TERMINAL</button>
+    <button class="mobile-nav-btn" id="mnDocs">📄<br>DOCUMENTOS</button>
+    <button class="mobile-nav-btn" id="mnPhone">☎<br>TELEFONE</button>
+    <button class="mobile-nav-btn" id="mnRadio">📻<br>RÁDIO</button>
+    <button class="mobile-nav-btn" id="mnDrawer">🗄<br>GAVETA</button>
+  </div>
+
+  <!-- ============== MODAL LAYER (phone/radio/summary/warning) ============== -->
+  <div id="modalLayer">
+    <div class="modal-box">
+      <h2 id="modalTitle" class="txt-outline-sm">AVISO</h2>
+      <p id="modalText"></p>
+      <button class="menu-btn" id="modalBtn">CONTINUAR</button>
+    </div>
+  </div>
+
+  <!-- ============== SCREENS ============== -->
+  <div class="screen active" id="screenMenu">
+    <div class="menu-title txt-outline menu-flicker">BUNKER-07</div>
+    <div class="menu-sub txt-outline-sm">CONTROLE DE IMIGRAÇÃO — ANO 2070</div>
+    <button class="menu-btn" id="btnPlay">JOGAR</button>
+    <button class="menu-btn" id="btnSettings">CONFIGURAÇÕES</button>
+    <button class="menu-btn" id="btnCredits">CRÉDITOS</button>
+    <div class="small-note txt-outline-sm" id="menuRecordNote"></div>
+  </div>
+
+  <div class="screen" id="screenSettings">
+    <div class="menu-title txt-outline">CONFIGURAÇÕES</div>
+    <div class="settings-row">
+      <label>MÚSICA AMBIENTE</label>
+      <input type="range" id="musicVol" min="0" max="100" value="35">
+    </div>
+    <div class="settings-row">
+      <label>EFEITOS SONOROS</label>
+      <input type="range" id="sfxVol" min="0" max="100" value="60">
+    </div>
+    <div class="settings-row">
+      <label>TREMORES DE TELA (EVENTOS)</label>
+      <select id="shakeToggle" style="background:#101820;color:#cfe8e6;border:1px solid #3fd0c9;padding:6px;font-family:inherit;">
+        <option value="on">ATIVADO</option>
+        <option value="off">DESATIVADO</option>
+      </select>
+    </div>
+    <button class="menu-btn" id="btnBackFromSettings">VOLTAR</button>
+  </div>
+
+  <div class="screen" id="screenCredits">
+    <div class="menu-title txt-outline">CRÉDITOS</div>
+    <div class="credits-text txt-outline-sm">
+      BUNKER-07<br>Um jogo indie sobre desconfiança, sobrevivência e o custo de vigiar a própria espécie.<br><br>
+      Design, Programação e Arte: Equipe Indie Bunker<br>
+      Motor: HTML5 Canvas + JavaScript puro<br>
+      Áudio: Web Audio API (sintetizado)<br><br>
+      "Nem tudo que parece humano, é."
+    </div>
+    <button class="menu-btn" id="btnBackFromCredits">VOLTAR</button>
+  </div>
+
+  <div class="screen" id="screenGameOver">
+    <div class="ending-title txt-outline" id="endingTitle">FIM DE JOGO</div>
+    <div class="ending-desc txt-outline-sm" id="endingDesc"></div>
+    <div class="ending-stats txt-outline-sm" id="endingStats"></div>
+    <button class="menu-btn" id="btnRestart">REINICIAR</button>
+    <button class="menu-btn" id="btnToMenu">MENU PRINCIPAL</button>
+  </div>
+
+</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ==========================================================================
+   0. UTILIDADES
+   ========================================================================== */
+const $ = (id)=>document.getElementById(id);
+function rand(min,max){return Math.random()*(max-min)+min;}
+function randInt(min,max){return Math.floor(rand(min,max+1));}
+function choice(arr){return arr[randInt(0,arr.length-1)];}
+function chance(p){return Math.random()<p;}
+function pad(n){return n<10?'0'+n:''+n;}
+
+/* ==========================================================================
+   1. ÁUDIO (Web Audio API, sem arquivos externos)
+   ========================================================================== */
+const Audio1 = {
+  ctx:null, musicGain:null, sfxGain:null, ambientNodes:[], musicOn:true,
+  init(){
+    if(this.ctx) return;
+    try{
+      this.ctx = new (window.AudioContext||window.webkitAudioContext)();
+      this.musicGain = this.ctx.createGain();
+      this.sfxGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.35;
+      this.sfxGain.gain.value = 0.6;
+      this.musicGain.connect(this.ctx.destination);
+      this.sfxGain.connect(this.ctx.destination);
+      this.startAmbient();
+    }catch(e){ /* sem audio disponível */ }
+  },
+  setMusicVol(v){ if(this.musicGain) this.musicGain.gain.value = v; },
+  setSfxVol(v){ if(this.sfxGain) this.sfxGain.gain.value = v; },
+  startAmbient(){
+    if(!this.ctx) return;
+    // drone grave + LFO lento para atmosfera sombria de bunker
+    const ctx = this.ctx;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const g = ctx.createGain();
+    osc1.type='sine'; osc1.frequency.value = 55;
+    osc2.type='sine'; osc2.frequency.value = 82.5;
+    lfo.type='sine'; lfo.frequency.value = 0.07;
+    lfoGain.gain.value = 6;
+    g.gain.value = 0.5;
+    lfo.connect(lfoGain); lfoGain.connect(osc1.frequency);
+    osc1.connect(g); osc2.connect(g); g.connect(this.musicGain);
+    osc1.start(); osc2.start(); lfo.start();
+    this.ambientNodes.push(osc1,osc2,lfo);
+    // pulso distante ocasional
+    this._pulseLoop();
+  },
+  _pulseLoop(){
+    if(!this.ctx) return;
+    const delay = rand(6,14)*1000;
+    setTimeout(()=>{
+      this.blip(60+Math.random()*30, 1.4, 0.12, 'sine');
+      this._pulseLoop();
+    }, delay);
+  },
+  blip(freq,dur,vol,type){
+    if(!this.ctx) return;
+    const ctx=this.ctx;
+    const o=ctx.createOscillator(); const g=ctx.createGain();
+    o.type=type||'sine'; o.frequency.value=freq;
+    g.gain.value=0; g.gain.linearRampToValueAtTime(vol,ctx.currentTime+0.05);
+    g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+dur);
+    o.connect(g); g.connect(this.sfxGain);
+    o.start(); o.stop(ctx.currentTime+dur+0.05);
+  },
+  click(){this.blip(320,0.06,0.3,'square');},
+  stamp(){ if(!this.ctx)return; this.blip(90,0.18,0.5,'square'); this.blip(150,0.1,0.25,'square');},
+  approve(){this.blip(440,0.12,0.35,'sine'); setTimeout(()=>this.blip(660,0.18,0.3,'sine'),90);},
+  deny(){this.blip(160,0.25,0.4,'sawtooth'); setTimeout(()=>this.blip(90,0.3,0.35,'sawtooth'),100);},
+  error(){this.blip(120,0.4,0.4,'square'); this.blip(70,0.4,0.4,'square');},
+  siren(){
+    if(!this.ctx) return;
+    const ctx=this.ctx; const o=ctx.createOscillator(); const g=ctx.createGain();
+    o.type='sawtooth'; g.gain.value=0.25;
+    o.frequency.setValueAtTime(440,ctx.currentTime);
+    o.frequency.linearRampToValueAtTime(880,ctx.currentTime+0.6);
+    o.frequency.linearRampToValueAtTime(440,ctx.currentTime+1.2);
+    o.connect(g); g.connect(this.sfxGain); o.start(); o.stop(ctx.currentTime+1.3);
+  },
+  phoneRing(){
+    if(!this.ctx) return;
+    this.blip(1000,0.15,0.3,'square');
+    setTimeout(()=>this.blip(1000,0.15,0.3,'square'),200);
+  },
+  staticNoise(dur){
+    if(!this.ctx) return;
+    const ctx=this.ctx;
+    const bufferSize = ctx.sampleRate*(dur||1);
+    const buffer = ctx.createBuffer(1,bufferSize,ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i]=(Math.random()*2-1)*0.3;
+    const src = ctx.createBufferSource(); src.buffer=buffer;
+    const g = ctx.createGain(); g.gain.value=0.4;
+    src.connect(g); g.connect(this.sfxGain); src.start();
+  },
+  freeze(){this.blip(50,0.6,0.5,'square');}
+};
+
+/* ==========================================================================
+   2. SAVE / LOCALSTORAGE
+   ========================================================================== */
+const SAVE_KEY = 'bunker07_save_v1';
+function loadSave(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {record:1, totalDays:0, totalApprovals:0, totalDenials:0, totalCorrect:0, totalWrong:0, musicVol:35, sfxVol:60, shake:'on'};
+}
+function saveSave(data){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(data)); }catch(e){}
+}
+let SAVE = loadSave();
+
+/* ==========================================================================
+   3. ESTADO DO JOGO
+   ========================================================================== */
+const State = {
+  screen:'menu', // menu, settings, credits, playing, gameover
+  day:1,
+  trust:100,
+  warnings:0,
+  infected:0, // criaturas que entraram
+  correct:0,
+  wrong:0,
+  queue:[],
+  current:null,
+  activeTab:'cadastro',
+  openDoc:null,
+  armedStamp:null,
+  citizenDB:[], // registros para checar duplicados/histórico
+  eventTimer:null,
+  computerFrozen:false,
+  frozenUntil:0,
+  shakeEnabled:true,
+  dayConfig:null,
+  processed:0,
+};
+
+/* ==========================================================================
+   4. GERAÇÃO PROCEDURAL DE PESSOAS
+   ========================================================================== */
+const FIRST_NAMES = ["Marcus","Elena","Victor","Sofia","Dimitri","Ana","Kael","Mira","Theo","Ines","Yuri","Nadia","Rurik","Talia","Boris","Vera","Iris","Milo","Petra","Aris","Wren","Zara","Hollis","Ivo"];
+const LAST_NAMES = ["Reyes","Kovac","Almeida","Brandt","Solis","Voronin","Castel","Nunes","Herrera","Falk","Duarte","Krylov","Santoro","Mercer","Adair","Ilyin"];
+const PROFESSIONS = ["Engenheiro de Suporte Vital","Técnico de Purificação","Agricultor Hidropônico","Médico de Setor","Guarda de Perímetro","Eletricista de Manutenção","Cozinheiro de Ração","Arquivista","Operador de Reator","Professor de Bunker","Reparador de Trajes","Enfermeira"];
+const SECTORS = ["A-01","B-04","C-12","D-07","E-19","F-03","G-22"];
+const BLOOD = ["O+","O-","A+","A-","B+","AB+"];
+const RELATIONS = ["esposa","esposo","filho","filha","irmão","irmã","mãe","pai"];
+
+function makeName(){ return choice(FIRST_NAMES)+" "+choice(LAST_NAMES); }
+
+function makePerson(dayCfg){
+  const isCreature = chance(dayCfg.anomalyChance);
+  const name = makeName();
+  const age = randInt(19,64);
+  const height = randInt(150,196);
+  const profession = choice(PROFESSIONS);
+  const sector = choice(SECTORS);
+  const blood = choice(BLOOD);
+  const birthYear = 2070-age;
+  const birth = pad(randInt(1,28))+"/"+pad(randInt(1,12))+"/"+birthYear;
+  const famCount = randInt(0,3);
+  const family = [];
+  for(let i=0;i<famCount;i++) family.push(makeName()+" ("+choice(RELATIONS)+")");
+
+  const p = {
+    id:'P'+Math.floor(Math.random()*999999),
+    name, age, height, profession, sector, blood, birth, family,
+    isCreature,
+    anomalies:[],
+    photoSeed: Math.random(),
+    eyesBlack:false,
+    missingFinger:false,
+    cameraInvisible:false,
+    noFingerprint:false,
+    reflectionOff:false,
+    registeredTwice:false,
+    officiallyDead:false,
+    documents:{},
+    skinTone: choice(['#d9b896','#b98a63','#8a5f3c','#e8cba8','#c99a72']),
+    hairTone: choice(['#1a1a1a','#3a2a1a','#5a4a3a','#2a2a2a','#4a3a2a']),
+    uniform: choice(['#3a4a5a','#4a3a3a','#3a4a3a','#4a4a3a']),
+  };
+
+  // documentos base — todos corretos por padrão
+  p.documents.id = {label:"DOCUMENTO DE IDENTIDADE", name, age, height, birth};
+  p.documents.bunkerCard = {label:"CARTÃO DO BUNKER", name, number:"BK-"+randInt(1000,9999), sector, status:"ATIVO"};
+  p.documents.permit = {label:"PERMISSÃO DE ENTRADA", name, validUntil:"2070-"+pad(randInt(1,12))+"-"+pad(randInt(1,28)), status:"VÁLIDA", exists:true};
+  p.documents.medical = {label:"REGISTRO MÉDICO", name, blood, fit:"APTO"};
+  p.documents.workPass = {label:"PASSE DE TRABALHO", name, profession, sector};
+
+  // registra no banco de dados (para histórico)
+  const existing = State.citizenDB.find(c=>c.name===name);
+  let dupFlag = false;
+  if(existing && chance(0.5)){
+    dupFlag = true;
+  }
+
+  if(isCreature){
+    // escolhe 1 a 3 anomalias possíveis
+    const pool = [
+      'doc_nome','doc_idade','doc_altura','doc_foto','sem_dedo','olhos_pretos',
+      'sem_camera','sem_digital','reflexo','doc_falso','doc_vencido','doc_inexistente',
+      'morto_oficial','cadastro_duplicado'
+    ];
+    const n = randInt(1, Math.min(3,dayCfg.maxAnomalies||1));
+    const picked = [];
+    while(picked.length<n){
+      const a = choice(pool);
+      if(!picked.includes(a)) picked.push(a);
+    }
+    p.anomalies = picked;
+
+    picked.forEach(a=>{
+      switch(a){
+        case 'doc_nome': p.documents.id.name = makeName(); break;
+        case 'doc_idade': p.documents.id.age = age + choice([-8,-5,5,8,12]); break;
+        case 'doc_altura': p.documents.id.height = height + choice([-15,-10,10,15]); break;
+        case 'doc_foto': p.photoMismatch = true; break;
+        case 'sem_dedo': p.missingFinger = true; break;
+        case 'olhos_pretos': p.eyesBlack = true; break;
+        case 'sem_camera': p.cameraInvisible = true; break;
+        case 'sem_digital': p.noFingerprint = true; break;
+        case 'reflexo': p.reflectionOff = true; break;
+        case 'doc_falso': p.documents.permit.status = "FALSIFICADA"; break;
+        case 'doc_vencido': p.documents.permit.status = "EXPIRADA"; p.documents.permit.validUntil="2069-"+pad(randInt(1,12))+"-"+pad(randInt(1,28)); break;
+        case 'doc_inexistente': p.documents.permit.exists = false; break;
+        case 'morto_oficial': p.officiallyDead = true; break;
+        case 'cadastro_duplicado': p.registeredTwice = true; dupFlag = true; break;
+      }
+    });
+  } else if(dupFlag){
+    p.registeredTwice = true; // erro burocrático inofensivo às vezes, mas ainda irregular
+  }
+
+  State.citizenDB.push({name:p.name, day:State.day, id:p.id});
+  return p;
+}
+
+/* ==========================================================================
+   5. CONFIGURAÇÃO DE DIAS (regras progressivas)
+   ========================================================================== */
+function getDayConfig(day){
+  // escala de dificuldade procedural após os dias iniciais narrados
+  const cfg = {
+    day,
+    peopleCount: Math.min(4+Math.floor(day*0.6), 10),
+    anomalyChance: day<=1?0: Math.min(0.15+day*0.055,0.7),
+    maxAnomalies: day<3?1: day<7?2:3,
+    eventChance: day<=2?0: Math.min(0.15+day*0.04,0.55),
+    ruleText:'',
+    docsRequired:['id']
+  };
+  if(day===1){ cfg.ruleText="Verifique apenas o DOCUMENTO DE IDENTIDADE. Compare nome, idade e altura."; cfg.docsRequired=['id']; cfg.anomalyChance=0; cfg.peopleCount=4;}
+  else if(day===2){ cfg.ruleText="Agora também exija o CARTÃO DO BUNKER. Verifique o setor de origem."; cfg.docsRequired=['id','bunkerCard'];}
+  else if(day===3){ cfg.ruleText="A PERMISSÃO DE ENTRADA passa a ser obrigatória. Atenção a validade."; cfg.docsRequired=['id','bunkerCard','permit']; }
+  else if(day===4){ cfg.ruleText="Foram relatadas infiltrações. Observe anomalias físicas nos cidadãos."; cfg.docsRequired=['id','bunkerCard','permit']; }
+  else if(day===5){ cfg.ruleText="REGISTRO MÉDICO agora exigido. Cheque o Sistema de Alertas do Governo."; cfg.docsRequired=['id','bunkerCard','permit','medical']; }
+  else if(day===6){ cfg.ruleText="PASSE DE TRABALHO obrigatório. Eventos estranhos podem ocorrer durante o turno."; cfg.docsRequired=['id','bunkerCard','permit','medical','workPass']; }
+  else { cfg.ruleText="Mantenha o protocolo completo. Confie em nada além dos registros."; cfg.docsRequired=['id','bunkerCard','permit','medical','workPass']; }
+  return cfg;
+}
+
+/* ==========================================================================
+   6. RENDERIZAÇÃO DA CENA (canvas pixel art procedural)
+   ========================================================================== */
+const canvas = $('gameCanvas');
+const ctx = canvas.getContext('2d');
+let flickerT = 0, lampFlicker = 1;
+let powerOut = false;
+
+function drawScene(t){
+  ctx.imageSmoothingEnabled = false;
+  const W = canvas.width, H = canvas.height;
+
+  // fundo
+  ctx.fillStyle = powerOut ? '#02040a' : '#0a1420';
+  ctx.fillRect(0,0,W,H);
+
+  // parede de concreto (dithering simples)
+  ctx.fillStyle = powerOut ? '#04060a':'#111c26';
+  ctx.fillRect(0,0,W,90);
+  for(let i=0;i<W;i+=6){
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    if((i/6)%2===0) ctx.fillRect(i,0,3,90);
+  }
+
+  // janela de vidro do guichê
+  const winX=110, winY=14, winW=100, winH=68;
+  ctx.fillStyle = powerOut? '#000':'#182838';
+  ctx.fillRect(winX,winY,winW,winH);
+  ctx.strokeStyle = '#0a1218'; ctx.lineWidth=3;
+  ctx.strokeRect(winX-2,winY-2,winW+4,winH+4);
+
+  // luz cadente (lampada) - flicker sutil
+  const lampAlpha = powerOut? 0.05 : (0.85*lampFlicker);
+  const grad = ctx.createRadialGradient(W/2,0,10,W/2,0,140);
+  grad.addColorStop(0,`rgba(180,220,255,${lampAlpha*0.35})`);
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,H);
+
+  // desenha pessoa na janela
+  if(State.current && !powerOut){
+    drawPerson(State.current, winX+winW/2, winY+winH, 1);
+  } else if(powerOut){
+    ctx.fillStyle='#000'; ctx.fillRect(winX,winY,winW,winH);
+  }
+
+  // mesa (perspectiva primeira pessoa)
+  ctx.fillStyle = powerOut? '#050505':'#2a1c12';
+  ctx.beginPath();
+  ctx.moveTo(0,H);
+  ctx.lineTo(0,120);
+  ctx.lineTo(W,120);
+  ctx.lineTo(W,H);
+  ctx.closePath();
+  ctx.fill();
+  // textura madeira
+  ctx.strokeStyle='rgba(0,0,0,0.25)';
+  for(let i=0;i<8;i++){
+    ctx.beginPath();
+    ctx.moveTo(0,130+i*7);
+    ctx.lineTo(W,124+i*7);
+    ctx.stroke();
+  }
+
+  // objetos da mesa (silhuetas simples)
+  drawDeskObjects(powerOut);
+
+  // vinheta extra por canvas
+  const vg = ctx.createRadialGradient(W/2,H/2,40,W/2,H/2,W*0.7);
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  vg.addColorStop(1,'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawDeskObjects(dark){
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  ctx.globalAlpha = dark?0.35:1;
+
+  // computador (esquerda)
+  ctx.fillStyle='#0d1a14'; ctx.fillRect(10,128,58,34);
+  ctx.fillStyle= dark? '#031008' : '#0a3a2a'; ctx.fillRect(14,132,50,22);
+  ctx.fillStyle='#1a1a1a'; ctx.fillRect(30,162,18,6);
+
+  // scanner (centro)
+  ctx.fillStyle='#20242a'; ctx.fillRect(120,132,32,20);
+  ctx.fillStyle= dark? '#111' : '#3fd0c9'; ctx.fillRect(126,137,20,4);
+
+  // caixa de documentos
+  ctx.fillStyle='#3a2c1c'; ctx.fillRect(190,140,40,22);
+  ctx.strokeStyle='#1a140c'; ctx.strokeRect(190,140,40,22);
+
+  // carimbos
+  ctx.fillStyle='#3fd0c9'; ctx.fillRect(238,150,10,14);
+  ctx.fillStyle='#d9435c'; ctx.fillRect(252,150,10,14);
+
+  // telefone
+  ctx.fillStyle='#1a1a1a'; ctx.fillRect(258,118,20,12);
+
+  // rádio
+  ctx.fillStyle='#2a2a2a'; ctx.fillRect(284,120,22,16);
+  ctx.fillStyle= dark? '#111':'#e0a13a'; ctx.fillRect(290,124,4,4);
+
+  // gaveta
+  ctx.fillStyle='#241c14'; ctx.fillRect(10,168,40,10);
+
+  // relógio de parede
+  ctx.strokeStyle='#e0a13a'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(W-30,30,12,0,Math.PI*2); ctx.stroke();
+
+  ctx.restore();
+}
+
+// desenha um humano/criatura em pixel art procedural
+function drawPerson(p, cx, topY, scale){
+  ctx.save();
+  ctx.translate(cx,topY);
+  ctx.scale(scale,scale);
+
+  const skin = p.skinTone;
+  // corpo/uniforme
+  ctx.fillStyle = p.uniform;
+  ctx.fillRect(-16,-38,32,40);
+  // cabeça
+  ctx.fillStyle = skin;
+  ctx.fillRect(-10,-60,20,24);
+  // cabelo
+  ctx.fillStyle = p.hairTone;
+  ctx.fillRect(-11,-61,22,7);
+  // olhos
+  if(p.eyesBlack){
+    ctx.fillStyle='#000';
+    ctx.fillRect(-7,-50,5,4);
+    ctx.fillRect(2,-50,5,4);
+    // leve brilho sinistro
+    ctx.fillStyle='rgba(80,0,120,0.5)';
+    ctx.fillRect(-7,-50,5,4);
+    ctx.fillRect(2,-50,5,4);
+  } else {
+    ctx.fillStyle='#fff';
+    ctx.fillRect(-7,-50,5,4);
+    ctx.fillRect(2,-50,5,4);
+    ctx.fillStyle='#1a1a1a';
+    ctx.fillRect(-6,-49,2,2);
+    ctx.fillRect(3,-49,2,2);
+  }
+  // boca
+  ctx.fillStyle='#5a2a2a';
+  ctx.fillRect(-4,-42,8,2);
+
+  // mão perto do scanner (mostrando dedos)
+  ctx.fillStyle = skin;
+  const fingers = p.missingFinger?3:4;
+  for(let i=0;i<fingers;i++){
+    ctx.fillRect(-14+i*4, 4, 3, 10);
+  }
+  ctx.fillRect(-16,12,20,6);
+
+  ctx.restore();
+}
+
+function gameLoop(t){
+  flickerT += 0.016;
+  lampFlicker = 0.9 + Math.sin(flickerT*3)*0.05 + (Math.random()<0.02? -0.4:0);
+  if(State.screen==='playing'){
+    drawScene(t);
+  }
+  requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+
+/* ==========================================================================
+   7. UI: MENSAGENS / FLASH / SHAKE
+   ========================================================================== */
+function showMessage(msg, dur){
+  const b = $('messageBanner');
+  b.textContent = msg;
+  b.classList.add('show');
+  clearTimeout(showMessage._t);
+  showMessage._t = setTimeout(()=>b.classList.remove('show'), dur||2600);
+}
+function flash(color, dur){
+  const f = $('flashFx');
+  f.style.background = color;
+  setTimeout(()=>{ f.style.background='transparent'; }, dur||150);
+}
+function shakeScreen(){
+  if(!State.shakeEnabled) return;
+  const sw = $('shakeWrap');
+  let n=0;
+  const iv = setInterval(()=>{
+    sw.style.transform = `translate(${rand(-6,6)}px, ${rand(-4,4)}px)`;
+    n++;
+    if(n>10){ clearInterval(iv); sw.style.transform='translate(0,0)'; }
+  }, 40);
+}
+
+function openModal(title, text, btnLabel, cb){
+  $('modalTitle').textContent = title;
+  $('modalText').textContent = text;
+  $('modalBtn').textContent = btnLabel||"CONTINUAR";
+  $('modalLayer').classList.add('active');
+  $('modalBtn').onclick = ()=>{ $('modalLayer').classList.remove('active'); if(cb) cb(); };
+}
+
+/* ==========================================================================
+   8. EVENTOS ALEATÓRIOS
+   ========================================================================== */
+function maybeTriggerEvent(){
+  if(State.screen!=='playing') return;
+  const cfg = State.dayConfig;
+  if(!cfg) return;
+  if(!chance(cfg.eventChance)) return scheduleNextEvent();
+
+  const events = ['power','siren','phone','radio','tremor','flicker','freeze','sound'];
+  const ev = choice(events);
+  switch(ev){
+    case 'power': triggerPowerOutage(); break;
+    case 'siren': triggerSiren(); break;
+    case 'phone': triggerPhone(); break;
+    case 'radio': triggerRadio(); break;
+    case 'tremor': triggerTremor(); break;
+    case 'flicker': triggerFlicker(); break;
+    case 'freeze': triggerFreeze(); break;
+    case 'sound': triggerStrangeSound(); break;
+  }
+  scheduleNextEvent();
+}
+function scheduleNextEvent(){
+  clearTimeout(State.eventTimer);
+  State.eventTimer = setTimeout(maybeTriggerEvent, rand(9000,19000));
+}
+
+function triggerPowerOutage(){
+  showMessage("⚠ FALTA DE ENERGIA NO SETOR", 3000);
+  Audio1.error();
+  powerOut = true;
+  setTimeout(()=>{ powerOut=false; showMessage("Energia restabelecida.",1800); }, 3500);
+}
+function triggerSiren(){
+  showMessage("🚨 SIRENE DE ALERTA ATIVADA", 3000);
+  Audio1.siren();
+  let n=0;
+  const iv = setInterval(()=>{
+    flash('rgba(217,67,92,0.25)', 200);
+    n++; if(n>4) clearInterval(iv);
+  }, 400);
+}
+function triggerPhone(){
+  showMessage("☎ O TELEFONE ESTÁ TOCANDO...", 3000);
+  Audio1.phoneRing();
+  const lines = [
+    "Voz distorcida: 'Setor D não responde... repito... não responde.'",
+    "Silêncio. Depois, uma respiração lenta. A ligação cai.",
+    "'Verifique os olhos. Sempre os olhos.' A linha morre.",
+    "Estática. Uma voz sussurra seu nome e desliga.",
+    "'Não confie no cartão de setor.' Tom de ocupado."
+  ];
+  setTimeout(()=>{
+    openModal("TELEFONE", choice(lines), "DESLIGAR");
+  }, 900);
+}
+function triggerRadio(){
+  showMessage("📻 TRANSMISSÃO DO RÁDIO RECEBIDA", 2600);
+  Audio1.staticNoise(1.2);
+  const lines = [
+    "'...todos os postos, atenção redobrada com registros médicos...'",
+    "'...a Diretoria nega qualquer incidente no Setor C...'",
+    "'...se você está ouvindo isso, alguém já passou pela sua mesa...'",
+    "'...lembrete: cidadãos oficialmente falecidos não podem retornar...'"
+  ];
+  setTimeout(()=>openModal("RÁDIO BUNKER-07", choice(lines), "OK"), 800);
+}
+function triggerTremor(){
+  showMessage("‼ TREMOR DETECTADO NA ESTRUTURA", 2400);
+  Audio1.blip(45,0.6,0.4,'square');
+  shakeScreen();
+}
+function triggerFlicker(){
+  showMessage("A luz pisca...", 1600);
+  let n=0;
+  const iv=setInterval(()=>{
+    lampFlicker = n%2===0? 0.1:1;
+    n++; if(n>6){clearInterval(iv); lampFlicker=1;}
+  },120);
+}
+function triggerFreeze(){
+  showMessage("⚠ TERMINAL TRAVADO — AGUARDE", 2800);
+  Audio1.freeze();
+  State.computerFrozen = true;
+  const cc = $('compContent');
+  const old = cc.innerHTML;
+  cc.innerHTML = '<div class="glitch-text">ERR0_SYS // REINICIANDO... ###@@@!!!</div>';
+  setTimeout(()=>{
+    State.computerFrozen = false;
+    renderComputerTab(State.activeTab);
+  }, 2600);
+}
+function triggerStrangeSound(){
+  showMessage("Você ouve um som estranho ao longe...", 2600);
+  Audio1.blip(210,1.0,0.15,'triangle');
+}
+
+/* ==========================================================================
+   9. COMPUTADOR — ABAS
+   ========================================================================== */
+function renderComputerTab(tab){
+  State.activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  if(State.computerFrozen) return;
+  const cc = $('compContent');
+  const p = State.current;
+  if(!p){ cc.innerHTML = '<h3>NENHUM CIDADÃO NA MESA</h3>'; return; }
+
+  let html = '';
+  switch(tab){
+    case 'cadastro':
+      html = `<h3>CADASTRO CIVIL</h3>
+      ${fieldRow('Nome',p.name)}
+      ${fieldRow('Idade',p.age+' anos')}
+      ${fieldRow('Altura',p.height+' cm')}
+      ${fieldRow('Nascimento',p.birth)}
+      ${fieldRow('Setor',p.sector)}`;
+      break;
+    case 'historico':
+      const previous = State.citizenDB.filter(c=>c.name===p.name);
+      html = `<h3>HISTÓRICO DE ENTRADAS</h3>`;
+      if(previous.length<=1){
+        html += `<div class="field-row"><span class="field-key">Registros anteriores</span><span class="field-val">NENHUM</span></div>`;
+      } else {
+        previous.forEach(r=>{ html += fieldRow('Entrada registrada — Dia', r.day); });
+        html += `<div class="alert-box">⚠ MÚLTIPLOS REGISTROS ENCONTRADOS PARA ESTE NOME</div>`;
+      }
+      break;
+    case 'foto':
+      html = `<h3>FOTO OFICIAL</h3>
+      <div style="width:90px;height:100px;background:${p.photoMismatch? '#402020':'#123'};border:1px solid #164;margin:0 auto 10px;position:relative;">
+        <div style="position:absolute;bottom:4px;width:100%;text-align:center;font-size:9px;color:#7fe8dc;">${p.photoMismatch? 'FOTO DIVERGENTE' : p.name.toUpperCase()}</div>
+      </div>
+      <div class="field-row"><span class="field-key">Status</span><span class="field-val">${p.photoMismatch? 'INCOMPATÍVEL COM CADASTRO':'COMPATÍVEL'}</span></div>`;
+      break;
+    case 'digital':
+      html = `<h3>IMPRESSÃO DIGITAL</h3>
+      <div class="fingerprint-visual" style="border-color:${p.noFingerprint?'#d9435c':'#164'}">
+      </div>
+      <div style="text-align:center;font-size:10px;color:${p.noFingerprint?'#ff9fae':'#7fe8dc'};">
+        ${p.noFingerprint? 'NENHUMA IMPRESSÃO DETECTADA' : 'PADRÃO REGISTRADO'}
+      </div>
+      <div style="text-align:center;"><button class="scan-btn" id="btnScanFinger">ESCANEAR NO DISPOSITIVO</button></div>`;
+      break;
+    case 'profissao':
+      html = `<h3>PROFISSÃO REGISTRADA</h3>
+      ${fieldRow('Cargo',p.profession)}
+      ${fieldRow('Setor de trabalho',p.sector)}
+      ${fieldRow('Situação','ATIVO')}`;
+      break;
+    case 'familia':
+      html = `<h3>NÚCLEO FAMILIAR</h3>`;
+      if(p.family.length===0) html += `<div class="field-row"><span class="field-key">Familiares</span><span class="field-val">NENHUM REGISTRADO</span></div>`;
+      else p.family.forEach(f=> html += `<div class="field-row"><span class="field-key">Familiar</span><span class="field-val">${f}</span></div>`);
+      break;
+    case 'permissao':
+      html = `<h3>PERMISSÃO DE ENTRADA</h3>
+      ${p.documents.permit.exists? '' : '<div class="alert-box">⚠ REGISTRO INEXISTENTE NO SISTEMA</div>'}
+      ${fieldRow('Titular', p.documents.permit.name)}
+      ${fieldRow('Validade', p.documents.permit.validUntil)}
+      ${fieldRow('Status', p.documents.permit.status)}`;
+      break;
+    case 'alertas':
+      html = `<h3>ALERTAS DO GOVERNO</h3>`;
+      let any=false;
+      if(p.officiallyDead){ html += `<div class="alert-box">☠ CIDADÃO CONSTA COMO OFICIALMENTE MORTO</div>`; any=true; }
+      if(p.registeredTwice){ html += `<div class="alert-box">⚠ CADASTRO DUPLICADO DETECTADO</div>`; any=true; }
+      if(!any) html += `<div class="field-row"><span class="field-key">Alertas ativos</span><span class="field-val">NENHUM</span></div>`;
+      break;
+  }
+  cc.innerHTML = html;
+  if(tab==='digital'){
+    const btn = $('btnScanFinger');
+    if(btn) btn.onclick = ()=>{
+      Audio1.click();
+      const fv = document.querySelector('.fingerprint-visual');
+      fv.style.background = p.noFingerprint? '#2a0a10' : 'repeating-radial-gradient(circle,#0a2a20 0 2px,#04140f 2px 4px)';
+      showMessage(p.noFingerprint? "NENHUMA IMPRESSÃO DETECTADA":"IMPRESSÃO CAPTURADA COM SUCESSO", 1800);
+    };
+  }
+}
+function fieldRow(k,v){
+  return `<div class="field-row"><span class="field-key">${k}</span><span class="field-val">${v}</span></div>`;
+}
+
+/* ==========================================================================
+   10. DOCUMENTOS — TRAY & VIEWER
+   ========================================================================== */
+function renderDocTray(){
+  const list = $('docList');
+  list.innerHTML='';
+  const p = State.current;
+  if(!p) return;
+  const cfg = State.dayConfig;
+  cfg.docsRequired.forEach(key=>{
+    const d = p.documents[key];
+    const card = document.createElement('div');
+    card.className='doc-card txt-outline-sm';
+    card.innerHTML = `<span>${d.label}</span><span>▸</span>`;
+    card.onclick = ()=>{ Audio1.click(); openDocViewer(key); };
+    list.appendChild(card);
+  });
+}
+
+function openDocViewer(key){
+  const p = State.current;
+  const d = p.documents[key];
+  State.openDoc = key;
+  $('docViewer').classList.add('active');
+  $('docViewerTitle').textContent = d.label;
+  const paper = $('docPaper');
+
+  let bodyHtml = `<h3>${d.label}</h3>`;
+  bodyHtml += `<div class="doc-photo"></div>`;
+  if(key==='id'){
+    bodyHtml += `
+      <div class="doc-field"><span>NOME</span><span>${d.name}</span></div>
+      <div class="doc-field"><span>IDADE</span><span>${d.age}</span></div>
+      <div class="doc-field"><span>ALTURA</span><span>${d.height} cm</span></div>
+      <div class="doc-field"><span>NASCIMENTO</span><span>${d.birth}</span></div>`;
+  } else if(key==='bunkerCard'){
+    bodyHtml += `
+      <div class="doc-field"><span>NOME</span><span>${d.name}</span></div>
+      <div class="doc-field"><span>NÚMERO</span><span>${d.number}</span></div>
+      <div class="doc-field"><span>SETOR</span><span>${d.sector}</span></div>
+      <div class="doc-field"><span>STATUS</span><span>${d.status}</span></div>`;
+  } else if(key==='permit'){
+    bodyHtml += `
+      <div class="doc-field"><span>NOME</span><span>${d.name}</span></div>
+      <div class="doc-field"><span>VALIDADE</span><span>${d.validUntil}</span></div>
+      <div class="doc-field"><span>STATUS</span><span>${d.status}</span></div>
+      <div class="doc-field"><span>EXISTE NO SISTEMA</span><span>${d.exists? 'SIM':'NÃO'}</span></div>`;
+  } else if(key==='medical'){
+    bodyHtml += `
+      <div class="doc-field"><span>NOME</span><span>${d.name}</span></div>
+      <div class="doc-field"><span>TIPO SANGUÍNEO</span><span>${d.blood}</span></div>
+      <div class="doc-field"><span>SITUAÇÃO</span><span>${d.fit}</span></div>`;
+  } else if(key==='workPass'){
+    bodyHtml += `
+      <div class="doc-field"><span>NOME</span><span>${d.name}</span></div>
+      <div class="doc-field"><span>PROFISSÃO</span><span>${d.profession}</span></div>
+      <div class="doc-field"><span>SETOR</span><span>${d.sector}</span></div>`;
+  }
+  paper.innerHTML = bodyHtml + `<div class="stamp-mark" id="stampMark"></div>`;
+}
+$('closeDocViewer').onclick = ()=>{ $('docViewer').classList.remove('active'); Audio1.click(); };
+$('closeComputer').onclick = ()=>{ $('computerPanel').classList.remove('active'); Audio1.click(); };
+$('closeDocTray').onclick = ()=>{ $('docTray').classList.remove('mobile-show'); Audio1.click(); };
+
+/* ==========================================================================
+   11. HOTSPOTS DA MESA
+   ========================================================================== */
+function openComputer(){
+  Audio1.click();
+  $('docTray').classList.remove('mobile-show');
+  $('computerPanel').classList.add('active');
+  renderComputerTab(State.activeTab);
+}
+function openDocsTray(){
+  Audio1.click();
+  $('computerPanel').classList.remove('active');
+  $('docTray').classList.add('mobile-show');
+  // no desktop a caixa já fica sempre visível; no mobile isso a revela em tela cheia
+  if(State.current && State.dayConfig && State.dayConfig.docsRequired.length){
+    // se nada foi renderizado ainda (troca de dia), garante atualização
+    renderDocTray();
+  }
+}
+function openScanner(){
+  Audio1.click();
+  $('docTray').classList.remove('mobile-show');
+  $('computerPanel').classList.add('active');
+  renderComputerTab('digital');
+}
+function openDrawer(){
+  Audio1.click();
+  showMessage("A gaveta contém apenas formulários em branco e um bilhete: 'Confie, mas verifique.'", 3200);
+}
+function openPhone(){ Audio1.click(); showMessage("A linha está muda no momento.", 1600); }
+function openRadio(){ Audio1.click(); Audio1.staticNoise(0.6); showMessage("Apenas estática por enquanto.", 1600); }
+
+$('hsComputer').onclick = openComputer;
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.onclick = ()=>{ Audio1.click(); renderComputerTab(btn.dataset.tab); };
+});
+$('hsScanner').onclick = openScanner;
+$('hsDocBox').onclick = openDocsTray;
+$('hsDrawer').onclick = openDrawer;
+$('hsPhone').onclick = openPhone;
+$('hsRadio').onclick = openRadio;
+
+/* barra mobile usa as mesmas ações */
+$('mnComputer').onclick = openComputer;
+$('mnDocs').onclick = openDocsTray;
+$('mnPhone').onclick = openPhone;
+$('mnRadio').onclick = openRadio;
+$('mnDrawer').onclick = openDrawer;
+
+/* ==========================================================================
+   12. DECISÃO — APROVADO / NEGADO
+   ========================================================================== */
+$('btnApprove').onclick = ()=>decide(true);
+$('btnDeny').onclick = ()=>decide(false);
+
+function decide(approved){
+  if(!State.current) return;
+  const p = State.current;
+  Audio1.stamp();
+
+  // aplica selo visual se um documento estiver aberto
+  const stampEl = document.getElementById('stampMark');
+  if(stampEl){
+    stampEl.textContent = approved? 'APROVADO':'NEGADO';
+    stampEl.className = 'stamp-mark show ' + (approved?'ok':'bad');
+    stampEl.style.top = '40%'; stampEl.style.left='30%';
+  }
+
+  setTimeout(()=>{
+    evaluateDecision(p, approved);
+  }, 500);
+}
+
+function evaluateDecision(p, approved){
+  let correctDecision;
+  if(p.isCreature){
+    // decisão correta é negar
+    correctDecision = !approved;
+    if(approved){
+      State.infected++;
+      State.trust = Math.max(0, State.trust-25);
+      Audio1.error();
+      showMessage("⚠ ENTIDADE DESCONHECIDA ENTROU NO BUNKER", 3400);
+      flash('rgba(140,0,60,0.35)',400);
+    } else {
+      State.correct++;
+      Audio1.approve();
+      showMessage("Ameaça contida. Boa decisão.", 2200);
+    }
+  } else {
+    // pessoa é humana — correto é aprovar (assumindo documentos batem; se não batem por erro burocrático real, negar também é aceitável)
+    correctDecision = approved;
+    if(!approved){
+      State.warnings++;
+      Audio1.deny();
+      showMessage("⚠ ADVERTÊNCIA: cidadão inocente foi negado.", 3000);
+      flash('rgba(200,140,0,0.25)',300);
+    } else {
+      State.correct++;
+      Audio1.approve();
+      showMessage("Entrada autorizada. Registro concluído.", 2000);
+    }
+  }
+  if(!correctDecision) State.wrong++;
+
+  updateHud();
+  checkGameOver(()=>{
+    State.processed++;
+    endPersonInterview();
+  });
+}
+
+function endPersonInterview(){
+  $('docViewer').classList.remove('active');
+  $('computerPanel').classList.remove('active');
+  $('docTray').classList.remove('mobile-show');
+  $('nameplate').classList.remove('show');
+  State.current = null;
+  drawScene();
+  if(State.queue.length>0){
+    $('nextDayBtn').style.display='block';
+    $('nextDayBtn').textContent = 'PRÓXIMO CIDADÃO ▶';
+    $('nextDayBtn').style.left='calc(50% - 90px)';
+    $('nextDayBtn').style.bottom='2%';
+    $('nextDayBtn').onclick = nextPerson;
+  } else {
+    endDay();
+  }
+}
+
+/* ==========================================================================
+   13. FLUXO DE DIA / FILA
+   ========================================================================== */
+function startDay(day){
+  State.day = day;
+  State.dayConfig = getDayConfig(day);
+  State.queue = [];
+  for(let i=0;i<State.dayConfig.peopleCount;i++){
+    State.queue.push(makePerson(State.dayConfig));
+  }
+  State.processed = 0;
+  updateHud();
+  openModal("DIA "+day, State.dayConfig.ruleText, "COMEÇAR TURNO", ()=>{
+    scheduleNextEvent();
+    nextPerson();
+  });
+}
+
+function nextPerson(){
+  $('nextDayBtn').style.display='none';
+  $('docTray').classList.remove('mobile-show');
+  $('computerPanel').classList.remove('active');
+  $('docViewer').classList.remove('active');
+  if(State.queue.length===0){ endDay(); return; }
+  State.current = State.queue.shift();
+  renderDocTray();
+  renderComputerTab(State.activeTab);
+  updateHud();
+  drawScene();
+  // placa de identificação: o cidadão declara o nome ao chegar na janela
+  const np = $('nameplate');
+  $('nameplateText').textContent = State.current.name.toUpperCase();
+  np.classList.add('show');
+}
+
+function updateHud(){
+  $('hudDay').textContent = State.day;
+  $('hudQueue').textContent = State.queue.length + (State.current?1:0);
+  $('hudWarnings').textContent = State.warnings;
+  $('hudRecord').textContent = SAVE.record;
+  $('trustBar').style.width = State.trust+'%';
+  $('queueHud').textContent = 'PROCESSADOS: '+State.processed+' / '+(State.dayConfig? State.dayConfig.peopleCount:0);
+}
+
+function endDay(){
+  clearTimeout(State.eventTimer);
+  const summary = `Cidadãos processados: ${State.dayConfig.peopleCount}\nConfiança do governo: ${State.trust}%\nAdvertências: ${State.warnings}/3\nEntidades infiltradas até agora: ${State.infected}`;
+  openModal("FIM DO DIA "+State.day, summary, "DORMIR E CONTINUAR", ()=>{
+    if(State.day>=20){
+      goToEnding('epilogo');
+      return;
+    }
+    startDay(State.day+1);
+  });
+}
+
+/* ==========================================================================
+   14. GAME OVER / FINAIS
+   ========================================================================== */
+function checkGameOver(cb){
+  if(State.trust<=0){ goToEnding('confianca'); return; }
+  if(State.warnings>=3){ goToEnding('demitido'); return; }
+  if(State.infected>=5){ goToEnding('traicao'); return; }
+  cb();
+}
+
+const ENDINGS = {
+  confianca:{
+    title:"CONFIANÇA PERDIDA",
+    desc:"O governo do bunker decide que você não é mais confiável para vigiar o portão. Você é removido do posto e reatribuído a um setor sem retorno. Ninguém sabe exatamente o que existe lá embaixo."
+  },
+  demitido:{
+    title:"DEMITIDO",
+    desc:"Advertências demais por negar cidadãos inocentes. Você é substituído no dia seguinte. O próximo agente pode não ser tão cuidadoso quanto você foi."
+  },
+  traicao:{
+    title:"O BUNKER FOI TRAÍDO",
+    desc:"Criaturas demais atravessaram o seu posto. Em algum lugar nos corredores, algo que não é humano já caminha entre os sobreviventes. As luzes piscam à noite. Ninguém dorme direito."
+  },
+  epilogo:{
+    title: null, // definido dinamicamente
+    desc: null
+  }
+};
+
+function goToEnding(key){
+  clearTimeout(State.eventTimer);
+  State.screen='gameover';
+  showScreen('screenGameOver');
+
+  // atualiza save
+  SAVE.record = Math.max(SAVE.record, State.day);
+  SAVE.totalDays += State.day;
+  SAVE.totalCorrect += State.correct;
+  SAVE.totalWrong += State.wrong;
+  saveSave(SAVE);
+
+  let title, desc;
+  if(key==='epilogo'){
+    if(State.trust>=80 && State.infected===0){
+      title="HERÓI DO BUNKER";
+      desc="Vinte dias na cadeira, olhos abertos, mente afiada. Nenhuma entidade passou pelo seu posto. A Diretoria menciona seu nome em reuniões fechadas — com respeito, e talvez, um pouco de medo.";
+    } else {
+      title="SOBREVIVENTE";
+      desc="Você resistiu vinte dias no posto mais solitário do bunker. Cometeu erros, aprendeu com eles, e ainda está vivo para contar. Isso, aqui embaixo, já é uma vitória.";
+    }
+  } else {
+    title = ENDINGS[key].title;
+    desc = ENDINGS[key].desc;
+  }
+  $('endingTitle').textContent = title;
+  $('endingDesc').textContent = desc;
+  $('endingStats').innerHTML =
+    `<div>DIA ALCANÇADO: ${State.day}</div><div>CORRETAS: ${State.correct}</div><div>ERROS: ${State.wrong}</div><div>INFILTRADOS: ${State.infected}</div>`;
+}
+
+/* ==========================================================================
+   15. TELAS / NAVEGAÇÃO
+   ========================================================================== */
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $(id).classList.add('active');
+  if(id!=='screenGameOver' || true){
+    if(id==='screenMenu'||id==='screenSettings'||id==='screenCredits'||id==='screenGameOver'){
+      $('actionBar').classList.remove('playing');
+    }
+  }
+}
+
+$('btnPlay').onclick = ()=>{
+  Audio1.init();
+  Audio1.click();
+  startGame();
+};
+$('btnSettings').onclick = ()=>{ Audio1.init(); Audio1.click(); showScreen('screenSettings'); };
+$('btnCredits').onclick = ()=>{ Audio1.init(); Audio1.click(); showScreen('screenCredits'); };
+$('btnBackFromSettings').onclick = ()=>{ Audio1.click(); showScreen('screenMenu'); };
+$('btnBackFromCredits').onclick = ()=>{ Audio1.click(); showScreen('screenMenu'); };
+$('btnRestart').onclick = ()=>{ Audio1.click(); startGame(); };
+$('btnToMenu').onclick = ()=>{ Audio1.click(); showScreen('screenMenu'); refreshMenuNote(); };
+
+$('musicVol').oninput = (e)=>{ SAVE.musicVol=e.target.value; Audio1.setMusicVol(e.target.value/100); saveSave(SAVE); };
+$('sfxVol').oninput = (e)=>{ SAVE.sfxVol=e.target.value; Audio1.setSfxVol(e.target.value/100); saveSave(SAVE); Audio1.click(); };
+$('shakeToggle').onchange = (e)=>{ SAVE.shake=e.target.value; State.shakeEnabled = e.target.value==='on'; saveSave(SAVE); };
+
+function refreshMenuNote(){
+  $('menuRecordNote').textContent = `RECORDE ATUAL: DIA ${SAVE.record}  |  DECISÕES CORRETAS TOTAIS: ${SAVE.totalCorrect}`;
+  $('musicVol').value = SAVE.musicVol;
+  $('sfxVol').value = SAVE.sfxVol;
+  $('shakeToggle').value = SAVE.shake;
+  State.shakeEnabled = SAVE.shake!=='off';
+}
+refreshMenuNote();
+
+function startGame(){
+  State.day=1; State.trust=100; State.warnings=0; State.infected=0;
+  State.correct=0; State.wrong=0; State.citizenDB=[]; State.current=null;
+  State.computerFrozen=false; powerOut=false;
+  State.screen='playing';
+  showScreen('screenMenu'); // esconde telas de menu
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $('actionBar').classList.add('playing');
+  startDay(1);
+}
+
+/* clock display update */
+setInterval(()=>{
+  if(State.screen!=='playing') return;
+  const now = new Date();
+}, 1000);
+
+/* inicializa volumes salvos assim que audio ligar */
+const _origInit = Audio1.init.bind(Audio1);
+Audio1.init = function(){
+  _origInit();
+  if(this.ctx){
+    this.setMusicVol(SAVE.musicVol/100);
+    this.setSfxVol(SAVE.sfxVol/100);
+  }
+};
+
+})();
+</script>
+</body>
+</html>
